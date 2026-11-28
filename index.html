@@ -409,7 +409,8 @@
       if (el.querySelector('canvas') && !el.textContent.trim()) continue;
       return true;
     }
-    return !!doc.body.textContent.trim();
+    // innerText skips <script> and <style> contents, which textContent would count as "text"
+    return !!(doc.body.innerText || '').trim();
   }
 
   function pageBackground(doc) {
@@ -441,6 +442,10 @@
     const cc = clone.querySelectorAll('canvas');
     cc.forEach((n, i) => {
       const u = urls[i];
+      // Pin each canvas to its live on-screen size: CSS like "height:auto; max-height:100vh"
+      // can collapse to nothing inside the SVG snapshot, which made exports come out blank.
+      const r = canvases[i].getBoundingClientRect();
+      n.style.cssText += `;width:${r.width}px !important;height:${r.height}px !important;max-width:none !important;max-height:none !important;`;
       if (u) n.style.cssText += `;background:url("${u}") 0 0/100% 100% no-repeat !important;`;
     });
     const fix = doc.createElement('style');
