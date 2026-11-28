@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3D Video Exporter</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="favicon.svg">
 <meta name="description" content="Turn a Gemini 3D construction animation (HTML) into an MP4, with an optional voiceover. Runs entirely in your browser.">
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.min.js"></script>
 <style>
@@ -13,9 +15,9 @@
     --text: #1b1b1f;
     --muted: #6a6a73;
     --line: #e3e3e0;
-    --accent: #e8590c;
+    --accent: #0b5fa5;
     --accent-text: #ffffff;
-    --soft: #fff1e8;
+    --soft: #e8f1fa;
     --danger: #c92a2a;
     --ok: #2b8a3e;
     --stage: #111114;
@@ -27,9 +29,9 @@
       --text: #ececf0;
       --muted: #9a9aa6;
       --line: #2e2e35;
-      --accent: #ff7a2e;
-      --accent-text: #1b0d03;
-      --soft: #2a1d14;
+      --accent: #4c9be8;
+      --accent-text: #06223d;
+      --soft: #12263a;
       --danger: #ff6b6b;
       --ok: #51cf66;
       --stage: #0a0a0c;
@@ -37,7 +39,7 @@
   }
   :root[data-theme="dark"] {
     --bg: #131316; --panel: #1c1c21; --text: #ececf0; --muted: #9a9aa6; --line: #2e2e35;
-    --accent: #ff7a2e; --accent-text: #1b0d03; --soft: #2a1d14; --danger: #ff6b6b; --ok: #51cf66; --stage: #0a0a0c;
+    --accent: #4c9be8; --accent-text: #06223d; --soft: #12263a; --danger: #ff6b6b; --ok: #51cf66; --stage: #0a0a0c;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
