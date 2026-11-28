@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Video Exporter</title>
+<meta name="description" content="Turn a Gemini 3D construction animation (HTML) into an MP4, with an optional voiceover. Runs entirely in your browser.">
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.min.js"></script>
+<style>
+  :root {
+    --bg: #f6f6f4;
+    --panel: #ffffff;
+    --text: #1b1b1f;
+    --muted: #6a6a73;
+    --line: #e3e3e0;
+    --accent: #e8590c;
+    --accent-text: #ffffff;
+    --soft: #fff1e8;
+    --danger: #c92a2a;
+    --ok: #2b8a3e;
+    --stage: #111114;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131316;
+      --panel: #1c1c21;
+      --text: #ececf0;
+      --muted: #9a9aa6;
+      --line: #2e2e35;
+      --accent: #ff7a2e;
+      --accent-text: #1b0d03;
+      --soft: #2a1d14;
+      --danger: #ff6b6b;
+      --ok: #51cf66;
+      --stage: #0a0a0c;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #131316; --panel: #1c1c21; --text: #ececf0; --muted: #9a9aa6; --line: #2e2e35;
+    --accent: #ff7a2e; --accent-text: #1b0d03; --soft: #2a1d14; --danger: #ff6b6b; --ok: #51cf66; --stage: #0a0a0c;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 Inter, "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  }
+  header { max-width: 1180px; margin: 0 auto; padding: 28px 16px 8px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--muted); }
+  .warn {
+    max-width: 1180px; margin: 12px auto 0; padding: 12px 16px; border-radius: 10px;
+    background: var(--soft); border: 1px solid var(--accent); display: none;
+  }
+  main {
+    max-width: 1180px; margin: 0 auto; padding: 16px;
+    display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start;
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .steps { display: grid; gap: 16px; }
+  .step h2 { font-size: 16px; margin: 0 0 10px; display: flex; gap: 10px; align-items: center; }
+  .num {
+    width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-text);
+    display: inline-grid; place-items: center; font-size: 13px; font-weight: 700; flex: none;
+  }
+  textarea {
+    width: 100%; height: 150px; resize: vertical; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); padding: 10px; font: 12px/1.4 ui-monospace, Consolas, monospace;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  button, .btn {
+    font: inherit; font-weight: 600; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text); padding: 9px 14px; cursor: pointer;
+    text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+  }
+  button:hover:not(:disabled), .btn:hover { border-color: var(--accent); }
+  button.primary, .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  label.inline { display: flex; gap: 8px; align-items: center; color: var(--text); }
+  select {
+    font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    padding: 8px 10px; width: 100%;
+  }
+  .field { display: grid; gap: 4px; margin-top: 10px; }
+  .field span { font-size: 13px; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .status { margin-top: 10px; font-size: 13px; min-height: 20px; }
+  .status.err { color: var(--danger); }
+  .status.ok { color: var(--ok); }
+  .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 12px; display: none; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+  .stage-card { padding: 12px; }
+  .stage {
+    background: var(--stage); border-radius: 10px; overflow: hidden; position: relative;
+    display: grid; place-items: center; min-height: 420px;
+  }
+  .frame-wrap { position: relative; overflow: hidden; }
+  .frame-wrap iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; background: #000; }
+  .empty { color: #8a8a94; text-align: center; padding: 40px 20px; font-size: 14px; }
+  .controls { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+  .controls input[type=range] { flex: 1; accent-color: var(--accent); }
+  .time { font: 13px ui-monospace, Consolas, monospace; color: var(--muted); min-width: 92px; text-align: right; }
+  .result { display: none; margin-top: 12px; }
+  .result video { width: 100%; max-height: 360px; background: #000; border-radius: 10px; }
+  .file-name { font-size: 13px; color: var(--muted); word-break: break-all; }
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>3D Video Exporter</h1>
+  <p>Paste the HTML from Gemini, add your voiceover, and download an MP4. Everything runs in your browser and nothing is uploaded.</p>
+</header>
+<div class="warn" id="browserWarn">
+  <strong>This browser can't export video.</strong> Open this page on a computer in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong>. Phones, Safari and Firefox aren't supported.
+</div>
+
+<main>
+  <section class="card stage-card">
+    <div class="stage" id="stage">
+      <div class="empty" id="empty">Your animation preview will appear here.</div>
+      <div class="frame-wrap" id="frameWrap" hidden></div>
+    </div>
+    <div class="controls">
+      <button id="playBtn" disabled>▶ Play</button>
+      <input type="range" id="scrub" min="0" max="1000" value="0" disabled aria-label="Timeline">
+      <span class="time" id="time">0.0 / 0.0 s</span>
+    </div>
+  </section>
+
+  <div class="steps">
+    <section class="card step">
+      <h2><span class="num">1</span> Paste your animation code</h2>
+      <textarea id="code" spellcheck="false" placeholder="Paste the complete HTML file from Gemini here (starts with <!DOCTYPE html>)"></textarea>
+      <div class="row">
+        <button class="primary" id="loadBtn">Load preview</button>
+        <label class="btn" for="htmlFile">Open .html file</label>
+        <input type="file" id="htmlFile" accept=".html,.htm,text/html">
+        <button id="exampleBtn">Try an example</button>
+      </div>
+      <div class="status" id="loadStatus"></div>
+    </section>
+
+    <section class="card step">
+      <h2><span class="num">2</span> Add a voiceover <span class="muted">(optional)</span></h2>
+      <div class="row" style="margin-top:0">
+        <label class="btn" for="audioFile">Choose audio file</label>
+        <input type="file" id="audioFile" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg">
+        <button id="audioClear" hidden>Remove</button>
+      </div>
+      <div class="file-name" id="audioName" style="margin-top:8px">MP3, WAV or M4A, e.g. the file you downloaded from AI Studio.</div>
+      <label class="inline" style="margin-top:10px">
+        <input type="checkbox" id="fitAudio" checked>
+        Stretch the animation to match the voiceover's length
+      </label>
+      <div class="muted" style="margin-top:4px">The animation is re-rendered at the new speed, so it stays perfectly smooth.</div>
+    </section>
+
+    <section class="card step">
+      <h2><span class="num">3</span> Export MP4</h2>
+      <div class="grid2">
+        <label class="field"><span>Size</span>
+          <select id="size">
+            <option value="1080x1920" selected>Vertical 1080×1920</option>
+            <option value="1920x1080">Horizontal 1920×1080</option>
+            <option value="1080x1080">Square 1080×1080</option>
+            <option value="720x1280">Vertical 720×1280</option>
+          </select>
+        </label>
+        <label class="field"><span>Frame rate</span>
+          <select id="fps">
+            <option value="30" selected>30 fps</option>
+            <option value="60">60 fps (smoother, slower)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <button class="primary" id="exportBtn" disabled>Export MP4</button>
+        <button id="cancelBtn" hidden>Cancel</button>
+      </div>
+      <div class="bar" id="bar"><div></div></div>
+      <div class="status" id="exportStatus"></div>
+      <div class="result" id="result">
+        <video id="outVideo" controls playsinline></video>
+        <div class="row">
+          <a class="btn primary" id="downloadLink" download="construction-video.mp4">⬇ Download MP4</a>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+
+  // ---------- state ----------
+  let frame = null;          // iframe
+  let win = null;            // iframe window
+  let animDuration = 0;      // window.DURATION from the animation
+  let W = 1080, H = 1920;
+  let audioBuffer = null;    // decoded voiceover (48 kHz)
+  let audioUrl = null;
+  let audioEl = null;
+  let playing = false, playStart = 0, playOffset = 0, rafId = 0;
+  let cancelled = false;
+  let lastVideoUrl = null;
+
+  const canEncode = 'VideoEncoder' in window && 'VideoFrame' in window;
+  if (!canEncode) $('browserWarn').style.display = 'block';
+
+  // ---------- helpers ----------
+  const setStatus = (el, msg, kind) => { el.textContent = msg || ''; el.className = 'status' + (kind ? ' ' + kind : ''); };
+  const fmt = s => (Math.round(s * 10) / 10).toFixed(1);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  function outDuration() {
+    if (audioBuffer && $('fitAudio').checked) return audioBuffer.duration;
+    return animDuration;
+  }
+  // map output time -> animation time
+  function animTime(tOut) {
+    const od = outDuration();
+    if (!od) return 0;
+    return Math.min(animDuration, tOut * animDuration / od);
+  }
+
+  function readSize() {
+    const [w, h] = $('size').value.split('x').map(Number);
+    W = w; H = h;
+  }
+
+  function layoutFrame() {
+    if (!frame) return;
+    const stage = $('stage');
+    const maxW = stage.clientWidth - 24;
+    const maxH = Math.min(window.innerHeight * 0.72, 760);
+    const s = Math.min(maxW / W, maxH / H);
+    const wrap = $('frameWrap');
+    wrap.style.width = Math.round(W * s) + 'px';
+    wrap.style.height = Math.round(H * s) + 'px';
+    frame.style.width = W + 'px';
+    frame.style.height = H + 'px';
+    frame.style.transform = `scale(${s})`;
+  }
+  window.addEventListener('resize', layoutFrame);
+
+  // ---------- loading the animation ----------
+  async function loadAnimation(html) {
+    stopPlay();
+    setStatus($('loadStatus'), 'Loading…');
+    $('exportBtn').disabled = true;
+    $('playBtn').disabled = true;
+    $('scrub').disabled = true;
+    readSize();
+
+    const wrap = $('frameWrap');
+    wrap.innerHTML = '';
+    frame = document.createElement('iframe');
+    // same-origin so we can drive renderAt() and read the canvas directly
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    frame.title = 'Animation preview';
+    wrap.appendChild(frame);
+    wrap.hidden = false;
+    $('empty').hidden = true;
+    layoutFrame();
+
+    const loaded = new Promise(res => frame.addEventListener('load', res, { once: true }));
+    frame.srcdoc = html;
+    await loaded;
+    win = frame.contentWindow;
+
+    // module scripts (three.js from a CDN) may still be loading: wait for renderAt
+    const t0 = performance.now();
+    while (typeof win.renderAt !== 'function' && performance.now() - t0 < 20000) await sleep(100);
+    if (typeof win.renderAt !== 'function') {
+      setStatus($('loadStatus'),
+        'This code has no window.renderAt(t) function, so it can\'t be exported frame by frame. Ask Gemini to follow the Technical Contract in the master prompt, then paste the new code.', 'err');
+      return;
+    }
+    animDuration = Number(win.DURATION) || 0;
+    if (!animDuration) {
+      setStatus($('loadStatus'), 'The code doesn\'t set window.DURATION, so the video length is unknown. Ask Gemini to add it.', 'err');
+      return;
+    }
+    // let fonts settle, then draw the first frame
+    try { await frame.contentDocument.fonts.ready; } catch (e) {}
+    await renderAnim(0);
+    $('playBtn').disabled = false;
+    $('scrub').disabled = false;
+    $('exportBtn').disabled = !canEncode;
+    setStatus($('loadStatus'), `Loaded. The animation is ${fmt(animDuration)} seconds long.`, 'ok');
+    updateTime(0);
+  }
+
+  async function renderAnim(t) {
+    const r = win.renderAt(t);
+    if (r && typeof r.then === 'function') await r;
+  }
+
+  $('loadBtn').onclick = () => {
+    const html = $('code').value.trim();
+    if (!html) { setStatus($('loadStatus'), 'Paste the HTML code first.', 'err'); return; }
+    loadAnimation(html);
+  };
+  $('htmlFile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    $('code').value = await f.text();
+    e.target.value = '';
+    loadAnimation($('code').value);
+  };
+  $('exampleBtn').onclick = () => { $('code').value = EXAMPLE; loadAnimation(EXAMPLE); };
+  $('size').onchange = () => { if ($('code').value.trim() && win) loadAnimation($('code').value); else { readSize(); layoutFrame(); } };
+
+  // ---------- preview playback ----------
+  function updateTime(tOut) {
+    const od = outDuration();
+    $('time').textContent = `${fmt(tOut)} / ${fmt(od)} s`;
+    $('scrub').value = od ? Math.round(tOut / od * 1000) : 0;
+  }
+  function stopPlay() {
+    playing = false;
+    cancelAnimationFrame(rafId);
+    $('playBtn').textContent = '▶ Play';
+    if (audioEl) audioEl.pause();
+  }
+  function startPlay() {
+    if (!win) return;
+    const od = outDuration();
+    let from = Number($('scrub').value) / 1000 * od;
+    if (from >= od - 0.05) from = 0;
+    playOffset = from;
+    playStart = performance.now();
+    playing = true;
+    $('playBtn').textContent = '❚❚ Pause';
+    if (audioEl) { audioEl.currentTime = from; audioEl.play().catch(() => {}); }
+    const tick = () => {
+      if (!playing) return;
+      const tOut = playOffset + (performance.now() - playStart) / 1000;
+      if (tOut >= od) { renderAnim(animTime(od)); updateTime(od); stopPlay(); return; }
+      try { win.renderAt(animTime(tOut)); } catch (e) { stopPlay(); setStatus($('loadStatus'), 'The animation code crashed: ' + e.message, 'err'); return; }
+      updateTime(tOut);
+      rafId = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+  $('playBtn').onclick = () => playing ? stopPlay() : startPlay();
+  $('scrub').oninput = () => {
+    stopPlay();
+    const tOut = Number($('scrub').value) / 1000 * outDuration();
+    if (win) renderAnim(animTime(tOut));
+    updateTime(tOut);
+  };
+
+  // ---------- voiceover ----------
+  $('audioFile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    e.target.value = '';
+    $('audioName').textContent = 'Reading ' + f.name + '…';
+    try {
+      const data = await f.arrayBuffer();
+      // decode + resample to 48 kHz
+      const probe = new OfflineAudioContext(1, 1, 48000);
+      const decoded = await probe.decodeAudioData(data);
+      audioBuffer = decoded;
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      audioUrl = URL.createObjectURL(f);
+      audioEl = new Audio(audioUrl);
+      $('audioName').textContent = `${f.name} · ${fmt(decoded.duration)} s`;
+      $('audioClear').hidden = false;
+      if (animDuration) updateTime(0);
+    } catch (err) {
+      audioBuffer = null;
+      $('audioName').textContent = 'Couldn\'t read that audio file. Try an MP3 or WAV.';
+    }
+  };
+  $('audioClear').onclick = () => {
+    stopPlay();
+    audioBuffer = null; audioEl = null;
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+    audioUrl = null;
+    $('audioClear').hidden = true;
+    $('audioName').textContent = 'MP3, WAV or M4A, e.g. the file you downloaded from AI Studio.';
+    if (animDuration) updateTime(0);
+  };
+  $('fitAudio').onchange = () => { if (animDuration) updateTime(0); };
+
+  // ---------- frame capture ----------
+  // Draws the iframe's current state (WebGL canvases + HTML labels) onto ctx.
+  const IGNORE = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'TEMPLATE', 'CANVAS', 'BR']);
+  function pageHasOverlays(doc) {
+    for (const el of doc.body.querySelectorAll('*')) {
+      if (IGNORE.has(el.tagName)) continue;
+      // a wrapper that only contains canvases isn't an overlay
+      if (el.querySelector('canvas') && !el.textContent.trim()) continue;
+      return true;
+    }
+    return !!doc.body.textContent.trim();
+  }
+
+  function pageBackground(doc) {
+    const cw = doc.defaultView;
+    for (const el of [doc.body, doc.documentElement]) {
+      const c = cw.getComputedStyle(el).backgroundColor;
+      if (c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c)) return c;
+    }
+    return '#000';
+  }
+
+  // Fast path: copy canvases only.
+  function drawCanvases(doc, ctx) {
+    for (const c of doc.querySelectorAll('canvas')) {
+      const r = c.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      ctx.drawImage(c, r.left, r.top, r.width, r.height);
+    }
+  }
+
+  // Full path: snapshot the whole page (canvases become background images) via SVG foreignObject.
+  function snapshotSvg(doc) {
+    const canvases = [...doc.querySelectorAll('canvas')];
+    const urls = canvases.map(c => {
+      try { return c.toDataURL('image/jpeg', 0.95); } catch (e) { return null; }
+    });
+    const clone = doc.documentElement.cloneNode(true);
+    clone.querySelectorAll('script, link, noscript, iframe').forEach(n => n.remove());
+    const cc = clone.querySelectorAll('canvas');
+    cc.forEach((n, i) => {
+      const u = urls[i];
+      if (u) n.style.cssText += `;background:url("${u}") 0 0/100% 100% no-repeat !important;`;
+    });
+    const fix = doc.createElement('style');
+    fix.textContent = 'html,body{overflow:hidden!important}*{animation:none!important;transition:none!important;caret-color:transparent!important}';
+    (clone.querySelector('head') || clone).appendChild(fix);
+    const xhtml = new XMLSerializer().serializeToString(clone);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject x="0" y="0" width="100%" height="100%">${xhtml}</foreignObject></svg>`;
+  }
+
+  function loadSvg(svg) {
+    return new Promise((res, rej) => {
+      // must be a data: URL; a blob: URL SVG with foreignObject taints the canvas in Chrome
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = () => rej(new Error('snapshot failed'));
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
+  }
+
+  // ---------- encoding ----------
+  async function pickVideoConfig(fps) {
+    const bitrate = Math.max(W, H) >= 1900 ? 12_000_000 : 8_000_000;
+    const codecs = ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.640033'];
+    for (const codec of codecs) {
+      for (const hw of ['prefer-hardware', 'no-preference', 'prefer-software']) {
+        const cfg = { codec, width: W, height: H, bitrate, framerate: fps, hardwareAcceleration: hw, avc: { format: 'avc' }, latencyMode: 'quality' };
+        try { const s = await VideoEncoder.isConfigSupported(cfg); if (s.supported) return cfg; } catch (e) {}
+      }
+    }
+    return null;
+  }
+
+  async function pickAudioConfig(channels) {
+    for (const [codec, mux] of [['mp4a.40.2', 'aac'], ['opus', 'opus']]) {
+      const cfg = { codec, sampleRate: 48000, numberOfChannels: channels, bitrate: 160_000 };
+      try { const s = await AudioEncoder.isConfigSupported(cfg); if (s.supported) return { cfg, mux }; } catch (e) {}
+    }
+    return null;
+  }
+
+  async function exportVideo() {
+    if (!win) return;
+    stopPlay();
+    cancelled = false;
+    const fps = Number($('fps').value);
+    const od = outDuration();
+    const total = Math.max(1, Math.round(od * fps));
+    const status = $('exportStatus');
+    const bar = $('bar'), barFill = bar.firstElementChild;
+    $('result').style.display = 'none';
+    $('exportBtn').disabled = true; $('loadBtn').disabled = true; $('playBtn').disabled = true;
+    $('cancelBtn').hidden = false;
+    bar.style.display = 'block'; barFill.style.width = '0%';
+    setStatus(status, 'Preparing…');
+
+    try {
+      const vcfg = await pickVideoConfig(fps);
+      if (!vcfg) throw new Error('This browser can\'t encode H.264 video. Use Google Chrome or Microsoft Edge on a computer.');
+
+      let acfg = null;
+      const useAudio = !!audioBuffer;
+      const channels = useAudio ? Math.min(2, audioBuffer.numberOfChannels) : 0;
+      if (useAudio) {
+        if (!('AudioEncoder' in window)) throw new Error('This browser can\'t encode audio. Use Chrome or Edge.');
+        acfg = await pickAudioConfig(channels);
+        if (!acfg) throw new Error('This browser can\'t encode AAC or Opus audio.');
+      }
+
+      const target = new Mp4Muxer.ArrayBufferTarget();
+      const muxer = new Mp4Muxer.Muxer({
+        target,
+        video: { codec: 'avc', width: W, height: H, frameRate: fps },
+        audio: useAudio ? { codec: acfg.mux, numberOfChannels: channels, sampleRate: 48000 } : undefined,
+        fastStart: 'in-memory',
+        firstTimestampBehavior: 'offset',
+      });
+
+      let encErr = null;
+      const venc = new VideoEncoder({
+        output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+        error: e => { encErr = e; },
+      });
+      venc.configure(vcfg);
+
+      let out, ctx;
+      const newCanvas = () => {
+        out = document.createElement('canvas');
+        out.width = W; out.height = H;
+        ctx = out.getContext('2d', { alpha: false });
+      };
+      newCanvas();
+      const doc = frame.contentDocument;
+      const overlays = pageHasOverlays(doc);
+      const bg = pageBackground(doc);
+      let domMode = overlays;
+
+      const t0 = performance.now();
+      for (let i = 0; i < total; i++) {
+        if (cancelled) throw new Error('cancelled');
+        if (encErr) throw encErr;
+        const tOut = i / fps;
+        await renderAnim(animTime(tOut));
+
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+        if (domMode) {
+          // must read the WebGL canvases right after renderAt, before yielding
+          const svg = snapshotSvg(doc);
+          try {
+            const img = await loadSvg(svg);
+            ctx.drawImage(img, 0, 0, W, H);
+          } catch (e) {
+            domMode = false;
+            setStatus(status, 'Couldn\'t capture the text labels, so exporting the 3D scene only.', 'err');
+            drawCanvases(doc, ctx);
+          }
+        } else {
+          drawCanvases(doc, ctx);
+        }
+
+        let vf;
+        try {
+          vf = new VideoFrame(out, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+        } catch (e) {
+          if (domMode) { domMode = false; newCanvas(); i--; continue; } // canvas tainted by snapshot: retry without labels
+          throw e;
+        }
+        venc.encode(vf, { keyFrame: i % (fps * 2) === 0 });
+        vf.close();
+        while (venc.encodeQueueSize > 6) await sleep(4);
+
+        if (i % 3 === 0 || i === total - 1) {
+          const p = (i + 1) / total;
+          barFill.style.width = (p * (useAudio ? 90 : 98)).toFixed(1) + '%';
+          const el = (performance.now() - t0) / 1000;
+          const left = el / p - el;
+          setStatus(status, `Rendering frame ${i + 1} of ${total}${p > 0.03 ? ` · about ${Math.ceil(left)} s left` : ''}`);
+          await sleep(0);
+        }
+      }
+      await venc.flush();
+      venc.close();
+      if (encErr) throw encErr;
+
+      if (useAudio) {
+        setStatus(status, 'Adding the voiceover…');
+        await encodeAudio(muxer, acfg.cfg, channels, od);
+      }
+
+      muxer.finalize();
+      const blob = new Blob([target.buffer], { type: 'video/mp4' });
+      if (lastVideoUrl) URL.revokeObjectURL(lastVideoUrl);
+      lastVideoUrl = URL.createObjectURL(blob);
+      $('outVideo').src = lastVideoUrl;
+      $('downloadLink').href = lastVideoUrl;
+      $('result').style.display = 'block';
+      barFill.style.width = '100%';
+      const mb = (blob.size / 1048576).toFixed(1);
+      setStatus(status, `Done: ${fmt(od)} s, ${W}×${H}, ${fps} fps, ${mb} MB${useAudio ? ', with voiceover' : ''}.${domMode !== overlays ? ' (Text labels could not be captured.)' : ''}`, 'ok');
+    } catch (e) {
+      if (e && e.message === 'cancelled') setStatus(status, 'Export cancelled.');
+      else setStatus(status, 'Export failed: ' + (e && e.message ? e.message : e), 'err');
+      bar.style.display = 'none';
+    } finally {
+      $('exportBtn').disabled = false; $('loadBtn').disabled = false; $('playBtn').disabled = false;
+      $('cancelBtn').hidden = true;
+      try { await renderAnim(0); updateTime(0); } catch (e) {}
+    }
+  }
+
+  async function encodeAudio(muxer, cfg, channels, duration) {
+    let err = null;
+    const aenc = new AudioEncoder({
+      output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+      error: e => { err = e; },
+    });
+    aenc.configure(cfg);
+    const rate = 48000;
+    const totalFrames = Math.round(duration * rate); // trim or pad to the video length
+    const srcFrames = audioBuffer.length;
+    const chData = [];
+    for (let c = 0; c < channels; c++) chData.push(audioBuffer.getChannelData(Math.min(c, audioBuffer.numberOfChannels - 1)));
+    const CH = 4800;
+    for (let off = 0; off < totalFrames; off += CH) {
+      const n = Math.min(CH, totalFrames - off);
+      const buf = new Float32Array(n * channels);
+      for (let c = 0; c < channels; c++) {
+        const src = chData[c];
+        const end = Math.min(off + n, srcFrames);
+        if (end > off) buf.set(src.subarray(off, end), c * n);
+      }
+      const ad = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: n, numberOfChannels: channels, timestamp: Math.round(off * 1e6 / rate), data: buf });
+      aenc.encode(ad);
+      ad.close();
+      if (err) throw err;
+      while (aenc.encodeQueueSize > 20) await sleep(2);
+    }
+    await aenc.flush();
+    aenc.close();
+    if (err) throw err;
+  }
+
+  $('exportBtn').onclick = exportVideo;
+  $('cancelBtn').onclick = () => { cancelled = true; };
+
+  // ---------- example ----------
+  const EXAMPLE = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#e9e9ec;overflow:hidden;font-family:Inter,Arial,sans-serif}
+canvas{display:block;width:100vw;height:100vh}
+#title{position:absolute;top:220px;left:0;right:0;text-align:center;font-size:72px;font-weight:800;color:#222}
+#cap{position:absolute;top:1340px;left:80px;right:180px;text-align:center;font-size:48px;font-weight:700;color:#e8590c}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js"}}<\/script>
+</head><body><div id="title">How a Tower Is Built</div><div id="cap"></div>
+<script type="module">
+import * as THREE from 'three';
+const W=1080,H=1920;
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+r.setPixelRatio(1);r.setSize(W,H,false);r.shadowMap.enabled=true;document.body.appendChild(r.domElement);
+const s=new THREE.Scene();s.background=new THREE.Color(0xe9e9ec);
+const cam=new THREE.PerspectiveCamera(40,W/H,0.1,200);
+s.add(new THREE.HemisphereLight(0xffffff,0x999999,1.6));
+const d=new THREE.DirectionalLight(0xffffff,2.2);d.position.set(8,14,6);d.castShadow=true;s.add(d);
+const g=new THREE.Mesh(new THREE.CircleGeometry(14,48),new THREE.MeshStandardMaterial({color:0xdadade}));g.rotation.x=-Math.PI/2;g.receiveShadow=true;s.add(g);
+const N=12,blocks=[];
+for(let i=0;i<N;i++){const w=3.2-i*0.2;const m=new THREE.Mesh(new THREE.BoxGeometry(w,0.8,w),new THREE.MeshStandardMaterial({color:i%3===2?0xe8590c:0xf4f4f6}));m.castShadow=true;m.receiveShadow=true;s.add(m);blocks.push(m);}
+const caps=['Laying the foundation','Raising the walls','Topping it off'];
+const ease=x=>1-Math.pow(1-x,3);
+window.DURATION=6;
+window.renderAt=function(t){
+  for(let i=0;i<N;i++){const st=0.3+i*0.38;const p=Math.min(1,Math.max(0,(t-st)/0.45));const b=blocks[i];b.visible=p>0;b.position.y=0.4+i*0.8+(1-ease(p))*6;b.rotation.y=i*0.12+(1-ease(p))*0.6;}
+  const a=0.6+t*0.35;cam.position.set(Math.sin(a)*16,5+t*0.9,Math.cos(a)*16);cam.lookAt(0,3+t*0.5,0);
+  document.getElementById('cap').textContent=caps[Math.min(2,Math.floor(t/2))];
+  r.render(s,cam);
+};
+window.renderAt(0);
+<\/script></body></html>`;
+})();
+</script>
+</body>
+</html>
