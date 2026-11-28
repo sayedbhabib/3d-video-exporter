@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the Golden Gate Bridge Was Built</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #e9ecef; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 0 0; overflow: hidden;
+           font-family: Inter, "Helvetica Neue", Arial, sans-serif; }
+  #stage canvas { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; display: block; }
+  .ui { position: absolute; pointer-events: none; }
+  #title { top: 190px; left: 70px; right: 70px; text-align: center; color: #1d2228; font-size: 78px; font-weight: 800;
+           line-height: 1.05; letter-spacing: -1px; text-shadow: 0 2px 14px rgba(255,255,255,.7); }
+  #title small { display: block; font-size: 34px; font-weight: 700; color: #c0362c; letter-spacing: 6px; margin-bottom: 14px; }
+  #cap { top: 1290px; left: 70px; right: 160px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  #step { background: #c0362c; color: #fff; font-size: 28px; font-weight: 800; letter-spacing: 4px; padding: 8px 18px; border-radius: 8px; }
+  #capText { background: rgba(22,26,31,.86); color: #fff; font-size: 50px; font-weight: 800; line-height: 1.15; text-align: center;
+             padding: 20px 30px; border-radius: 22px; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+  .lbl { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; }
+  .lbl b { background: #fff; color: #1d2228; font-size: 34px; font-weight: 800; padding: 10px 18px; border-radius: 12px;
+           white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+  .lbl i { width: 3px; height: 90px; background: #fff; box-shadow: 0 0 6px rgba(0,0,0,.25); }
+  .lbl u { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 4px solid #c0362c; margin-top: -2px; }
+  #stats { top: 1160px; left: 60px; right: 150px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .st { background: rgba(255,255,255,.94); border-radius: 22px; padding: 22px 24px; box-shadow: 0 10px 30px rgba(0,0,0,.15); }
+  .st b { display: block; font-size: 66px; font-weight: 900; color: #c0362c; line-height: 1; letter-spacing: -1px; }
+  .st span { display: block; font-size: 30px; font-weight: 700; color: #3a424b; margin-top: 8px; }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js" } }</script>
+</head>
+<body>
+<div id="stage">
+  <div class="ui" id="title"><small>1933 – 1937</small>How the Golden Gate Bridge Was Built</div>
+  <div class="ui lbl" id="lbl"><b id="lblText"></b><i></i><u></u></div>
+  <div class="ui" id="stats">
+    <div class="st"><b>1937</b><span>Opened to traffic</span></div>
+    <div class="st"><b>1,280 m</b><span>Main span</span></div>
+    <div class="st"><b>227 m</b><span>Tower height</span></div>
+    <div class="st"><b>27,572</b><span>Wires per cable</span></div>
+  </div>
+  <div class="ui" id="cap"><div id="step"></div><div id="capText"></div></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+
+const W = 1080, H = 1920, DUR = 12;
+window.DURATION = DUR;
+
+// ---------- helpers ----------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, s, d) => clamp((t - s) / d);
+const easeOut = x => 1 - Math.pow(1 - x, 3);
+const easeInOut = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const easeBack = x => { const c = 1.25; return x <= 0 ? 0 : x >= 1 ? 1 : 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const lerp = (a, b, k) => a + (b - a) * k;
+
+// ---------- renderer / scene ----------
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H, false);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+stage.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe9ecef);
+scene.fog = new THREE.Fog(0xe9ecef, 70, 150);
+
+const camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 400);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb8c2cc, 1.5));
+const sun = new THREE.DirectionalLight(0xfff4e6, 2.6);
+sun.position.set(30, 45, 25);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 140 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+// ---------- materials ----------
+const PRIMER = new THREE.Color(0xc9ccd1), ORANGE = new THREE.Color(0xc0362c);
+const concrete = new THREE.MeshStandardMaterial({ color: 0xf3f3f1, roughness: 0.9 });
+const land = new THREE.MeshStandardMaterial({ color: 0xd8d5cc, roughness: 1, flatShading: true });
+const water = new THREE.MeshStandardMaterial({ color: 0xa7c2d1, roughness: 0.35, metalness: 0.05 });
+const ghostMat = new THREE.MeshBasicMaterial({ color: 0x8a96a3, transparent: true, opacity: 0, depthWrite: false });
+const steelMats = [];
+const steel = () => { const m = new THREE.MeshStandardMaterial({ color: PRIMER.clone(), roughness: 0.6, metalness: 0.15 }); steelMats.push(m); return m; };
+
+// ---------- world ----------
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), water);
+sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; scene.add(sea);
+
+for (const s of [-1, 1]) {
+  const hill = new THREE.Mesh(new THREE.CylinderGeometry(6, 13, 6, 7, 1), land);
+  hill.position.set(s * 40, 0.5, -3); hill.scale.set(1, 1, 1.5); hill.receiveShadow = hill.castShadow = true; scene.add(hill);
+}
+
+const ghost = new THREE.Group(); scene.add(ghost);
+const anim = []; // { mesh, start, dur, kind, base, extra }
+
+function part(geo, mat, x, y, z, start, dur, kind, extra = {}) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+  const g = new THREE.Mesh(geo, ghostMat); g.position.set(x, y, z); ghost.add(g);
+  anim.push({ mesh: m, start, dur, kind, base: m.position.clone(), extra });
+  return m;
+}
+
+// Step 1: piers and anchorages
+const TX = 12, ANCH = 29, DECK_Y = 3.4, TOP = 15.2;
+// an oval fender wall goes in first, then the pier rises inside it
+const fenderMat = new THREE.MeshStandardMaterial({ color: 0xdedfdc, roughness: 0.9, side: THREE.DoubleSide });
+const fenderGeo = new THREE.CylinderGeometry(4.3, 4.3, 1.8, 48, 1, true);
+const pierGeo = new THREE.BoxGeometry(4.2, 4, 6.4);
+[-TX, TX].forEach((x, i) => {
+  const f = part(fenderGeo, fenderMat, x, 0.5, 0, 1.2 + i * 0.2, 0.6, 'rise', { d: 2.5 });
+  f.scale.z = 1.45; ghost.children[ghost.children.length - 1].scale.z = 1.45;
+  part(pierGeo, concrete, x, 1.0, 0, 1.6 + i * 0.2, 0.8, 'rise', { d: 4.5 });
+});
+const anchGeo = new THREE.BoxGeometry(5, 4.4, 7);
+part(anchGeo, concrete, -ANCH, 2.2, 0, 2.0, 0.8, 'rise', { d: 5 });
+part(anchGeo, concrete, ANCH, 2.2, 0, 2.15, 0.8, 'rise', { d: 5 });
+
+// Step 2: towers (legs in 4 segments + portal struts)
+const LEG_Z = 1.75, SEG = (TOP - 2.1) / 4;
+// legs step in as they rise, like the real towers
+const legGeos = [1.25, 1.1, 0.95, 0.8].map(w => new THREE.BoxGeometry(w, SEG, w * 1.3));
+const strutGeo = new THREE.BoxGeometry(0.7, 0.9, LEG_Z * 2 + 0.4);
+const capGeo = new THREE.BoxGeometry(1.4, 0.7, 1.6);
+const towerMeshes = [];
+[-TX, TX].forEach((x, ti) => {
+  for (let k = 0; k < 4; k++) {
+    const s = 3.0 + k * 0.55 + ti * 0.18;
+    for (const z of [-LEG_Z, LEG_Z]) towerMeshes.push(part(legGeos[k], steel(), x, 2.1 + SEG * (k + 0.5), z, s, 0.5, 'drop', { d: 5 }));
+    towerMeshes.push(part(strutGeo, steel(), x, 2.1 + SEG * (k + 1) - 0.45, 0, s + 0.3, 0.4, 'drop', { d: 3 }));
+  }
+  for (const z of [-LEG_Z, LEG_Z]) towerMeshes.push(part(capGeo, steel(), x, TOP + 0.35, z, 5.25 + ti * 0.1, 0.35, 'drop', { d: 2 }));
+});
+
+// Step 3: main cables, drawn progressively
+function cableY(x) {
+  const ax = Math.abs(x);
+  if (ax <= TX) return lerp(DECK_Y + 1.1, TOP, Math.pow(ax / TX, 2));
+  const k = (ax - TX) / (ANCH - TX);
+  return lerp(TOP, 4.4, k) - Math.sin(Math.PI * k) * 1.3;
+}
+const cables = [];
+for (const z of [-LEG_Z, LEG_Z]) {
+  const pts = [];
+  for (let i = 0; i <= 120; i++) { const x = lerp(-ANCH, ANCH, i / 120); pts.push(new THREE.Vector3(x, cableY(x), z)); }
+  const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 240, 0.16, 6, false);
+  const mat = steel();
+  const m = new THREE.Mesh(geo, mat); m.castShadow = true; scene.add(m);
+  const g = new THREE.Mesh(geo, ghostMat); ghost.add(g);
+  cables.push(m);
+}
+const CABLE_IDX = cables[0].geometry.index.count;
+
+// Step 4: deck segments + suspenders, built outward from the towers
+const SEG_L = 2;
+const deckGeo = new THREE.BoxGeometry(SEG_L * 0.98, 0.7, 4.4);
+const hangerGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 4); hangerGeo.translate(0, 0.5, 0);
+for (let x = -ANCH + 1; x <= ANCH - 1; x += SEG_L) {
+  const dist = Math.abs(Math.abs(x) - TX);
+  const s = 7.55 + dist / 17 * 1.5;
+  const dir = Math.abs(x) < TX ? Math.sign(x) * -1 : Math.sign(x);
+  part(deckGeo, steel(), x, DECK_Y, 0, s, 0.45, 'slide', { dx: -dir * 2.5 });
+  if (Math.abs(Math.abs(x) - TX) > 0.8) {
+    const h = cableY(x) - DECK_Y - 0.3;
+    for (const z of [-LEG_Z, LEG_Z]) part(hangerGeo, steel(), x, DECK_Y + 0.3, z, s + 0.15, 0.4, 'grow', { h });
+  }
+}
+
+// ---------- camera path (spherical keyframes) ----------
+const KEYS = [
+  { t: 0.0, az: 1.18, el: 0.20, r: 78, tg: [0, 7, 0] },
+  { t: 1.2, az: 1.10, el: 0.17, r: 66, tg: [2, 5, 0] },
+  { t: 3.0, az: 0.92, el: 0.20, r: 44, tg: [TX - 3, 3.5, 0] },
+  { t: 5.5, az: 1.02, el: 0.10, r: 40, tg: [TX - 2, 9, 0] },
+  { t: 7.5, az: 1.30, el: 0.26, r: 70, tg: [0, 8, 0] },
+  { t: 9.5, az: 0.95, el: 0.13, r: 52, tg: [3, 6, 0] },
+  { t: 10.6, az: 0.80, el: 0.22, r: 70, tg: [0, 4, 0] },
+  { t: 12.0, az: 0.62, el: 0.30, r: 88, tg: [0, -1, 0] },
+];
+function placeCamera(t) {
+  let i = 0; while (i < KEYS.length - 2 && t > KEYS[i + 1].t) i++;
+  const a = KEYS[i], b = KEYS[i + 1];
+  const k = easeInOut(clamp((t - a.t) / (b.t - a.t)));
+  const az = lerp(a.az, b.az, k), el = lerp(a.el, b.el, k), r = lerp(a.r, b.r, k);
+  const tg = new THREE.Vector3(lerp(a.tg[0], b.tg[0], k), lerp(a.tg[1], b.tg[1], k), lerp(a.tg[2], b.tg[2], k));
+  camera.position.set(tg.x + r * Math.sin(az) * Math.cos(el), tg.y + r * Math.sin(el), tg.z + r * Math.cos(az) * Math.cos(el));
+  camera.lookAt(tg);
+}
+
+// ---------- overlay text ----------
+const STEPS = [
+  { s: 1.2, e: 3.0, n: 'STEP 1 / 4', cap: '1933: concrete piers rise from the strait', lbl: 'Concrete pier', at: [TX, 3.0, 0] },
+  { s: 3.0, e: 5.5, n: 'STEP 2 / 4', cap: 'Two steel towers climb 227 m', lbl: 'Steel tower', at: [TX, TOP, LEG_Z] },
+  { s: 5.5, e: 7.5, n: 'STEP 3 / 4', cap: 'Each cable is spun from 27,572 wires', lbl: 'Main cable', at: [0, DECK_Y + 1.1, LEG_Z] },
+  { s: 7.5, e: 9.5, n: 'STEP 4 / 4', cap: 'The deck grows out from both towers', lbl: 'Road deck', at: [6, DECK_Y + 0.35, 2.2] },
+  { s: 9.5, e: 10.9, n: 'FINISHED', cap: 'Painted International Orange', lbl: '', at: null },
+];
+const $ = id => document.getElementById(id);
+const titleEl = $('title'), capEl = $('cap'), stepEl = $('step'), capText = $('capText'), lblEl = $('lbl'), lblText = $('lblText');
+const statEls = [...document.querySelectorAll('.st')];
+const v3 = new THREE.Vector3();
+
+function overlay(t) {
+  // title: big during the hook, then fades
+  const tf = 1 - prog(t, 1.4, 0.5);
+  titleEl.style.opacity = tf.toFixed(3);
+  titleEl.style.transform = 'translateY(' + ((1 - easeOut(prog(t, 0, 0.6))) * -30).toFixed(1) + 'px)';
+
+  const st = STEPS.find(s => t >= s.s && t < s.e);
+  if (st) {
+    const fin = prog(t, st.s, 0.25), fout = 1 - prog(t, st.e - 0.2, 0.2);
+    const o = Math.min(fin, fout);
+    capEl.style.opacity = o.toFixed(3);
+    capEl.style.transform = 'translateY(' + ((1 - easeOut(fin)) * 40).toFixed(1) + 'px)';
+    stepEl.textContent = st.n; capText.textContent = st.cap;
+    if (st.at) {
+      const lo = Math.min(prog(t, st.s + 0.45, 0.25), 1 - prog(t, st.e - 0.25, 0.2));
+      v3.set(st.at[0], st.at[1], st.at[2]).project(camera);
+      const x = (v3.x + 1) / 2 * W, y = (1 - v3.y) / 2 * H;
+      lblText.textContent = st.lbl;
+      lblEl.style.opacity = lo.toFixed(3);
+      lblEl.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%) translate(0,8px)';
+    } else lblEl.style.opacity = '0';
+  } else { capEl.style.opacity = '0'; lblEl.style.opacity = '0'; }
+
+  statEls.forEach((el, i) => {
+    const p = easeOut(prog(t, 10.6 + i * 0.15, 0.45));
+    el.style.opacity = p.toFixed(3);
+    el.style.transform = 'translateY(' + ((1 - p) * 60).toFixed(1) + 'px)';
+  });
+}
+
+// ---------- frame ----------
+const tmp = new THREE.Color();
+window.renderAt = function (t) {
+  t = clamp(t, 0, DUR);
+
+  // ghost preview of the finished bridge during the hook
+  ghostMat.opacity = 0.22 * (1 - prog(t, 1.2, 0.8));
+  ghost.visible = ghostMat.opacity > 0.002;
+
+  for (const a of anim) {
+    const p = prog(t, a.start, a.dur);
+    const m = a.mesh;
+    m.visible = p > 0;
+    if (!m.visible) continue;
+    if (a.kind === 'rise') { m.position.y = a.base.y - (1 - easeOut(p)) * a.extra.d; }
+    else if (a.kind === 'drop') { m.position.y = a.base.y + (1 - easeBack(p)) * a.extra.d; m.rotation.y = (1 - easeOut(p)) * 0.5; }
+    else if (a.kind === 'slide') { m.position.x = a.base.x + (1 - easeBack(p)) * a.extra.dx; m.position.y = a.base.y + (1 - easeOut(p)) * 1.5; }
+    else if (a.kind === 'grow') { m.scale.y = Math.max(0.001, easeOut(p) * a.extra.h); }
+  }
+
+  // cables spin across from one anchorage to the other
+  const cp = easeInOut(prog(t, 5.6, 1.7));
+  for (const c of cables) {
+    c.visible = cp > 0;
+    c.geometry.setDrawRange(0, Math.floor(cp * CABLE_IDX / 36) * 36);
+  }
+
+  // paint sweep: primer grey -> International Orange, travelling along the bridge
+  for (const a of anim) {
+    if (!steelMats.includes(a.mesh.material)) continue;
+    const k = easeInOut(prog(t, 9.6 + (a.base.x + ANCH) / (2 * ANCH) * 0.9, 0.35));
+    a.mesh.material.color.copy(tmp.copy(PRIMER).lerp(ORANGE, k));
+  }
+  const ck = easeInOut(prog(t, 9.9, 0.6));
+  for (const c of cables) c.material.color.copy(tmp.copy(PRIMER).lerp(ORANGE, ck));
+
+  placeCamera(t);
+  renderer.render(scene, camera);
+  overlay(t);
+};
+
+// fit the 1080x1920 stage into any window (scale is 1 inside the exporter)
+function fit() {
+  const s = Math.min(innerWidth / W, innerHeight / H);
+  stage.style.transform = s < 0.999 || s > 1.001 ? 'scale(' + s + ')' : '';
+}
+addEventListener('resize', fit); fit();
+window.renderAt(0);
+</script>
+</body>
+</html>
