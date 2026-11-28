@@ -204,7 +204,7 @@ const STEPS = [
   { s: 3.0, e: 5.5, n: 'STEP 2 / 4', cap: 'Two steel towers climb 227 m', lbl: 'Steel tower', at: [TX, TOP, LEG_Z] },
   { s: 5.5, e: 7.5, n: 'STEP 3 / 4', cap: 'Each cable is spun from 27,572 wires', lbl: 'Main cable', at: [0, DECK_Y + 1.1, LEG_Z] },
   { s: 7.5, e: 9.5, n: 'STEP 4 / 4', cap: 'The deck grows out from both towers', lbl: 'Road deck', at: [6, DECK_Y + 0.35, 2.2] },
-  { s: 9.5, e: 10.9, n: 'FINISHED', cap: 'Painted International Orange', lbl: '', at: null },
+  { s: 9.5, e: 10.6, n: 'FINISHED', cap: 'Painted International Orange', lbl: '', at: null },
 ];
 const $ = id => document.getElementById(id);
 const titleEl = $('title'), capEl = $('cap'), stepEl = $('step'), capText = $('capText'), lblEl = $('lbl'), lblText = $('lblText');
@@ -235,7 +235,7 @@ function overlay(t) {
   } else { capEl.style.opacity = '0'; lblEl.style.opacity = '0'; }
 
   statEls.forEach((el, i) => {
-    const p = easeOut(prog(t, 10.6 + i * 0.15, 0.45));
+    const p = easeOut(prog(t, 10.65 + i * 0.15, 0.45));
     el.style.opacity = p.toFixed(3);
     el.style.transform = 'translateY(' + ((1 - p) * 60).toFixed(1) + 'px)';
   });
